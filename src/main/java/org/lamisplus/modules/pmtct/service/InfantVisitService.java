@@ -151,6 +151,7 @@ public class InfantVisitService
 
     public InfantVisitRequestDto convertEntitytoRequestDto(InfantVisit infantVisit) {
         InfantVisitRequestDto infantVisitResponseDto = new InfantVisitRequestDto();
+        infantVisitResponseDto.setId(infantVisit.getId() != null ? infantVisit.getId().toString() : null);
         infantVisitResponseDto.setAncNumber(infantVisit.getAncNumber());
         infantVisitResponseDto.setBodyWeight(infantVisit.getBodyWeight());
         infantVisitResponseDto.setBreastFeeding(infantVisit.getBreastFeeding());
@@ -167,6 +168,7 @@ public class InfantVisitService
         infantVisitResponseDto.setArtEnrollmentNo(infantVisit.getArtEnrollmentNo());
         infantVisitResponseDto.setComments(infantVisit.getComments());
         infantVisitResponseDto.setPatientUuid(infantVisit.getMotherPatientUuid());
+        infantVisitResponseDto.setSource(infantVisit.getSource());
 
         return infantVisitResponseDto;
     }
@@ -212,22 +214,31 @@ public class InfantVisitService
     @Transactional
     public InfantVisitationConsolidatedDto saveConsolidation (InfantVisitationConsolidatedDto infantVisitationConsolidatedDto, InfantRapidAntiBodyTestDto infantRapidAntiBodyTestDto)
     {
+        log.info("=== Starting saveConsolidation ===");
+        log.info("Payload received: {}", infantVisitationConsolidatedDto);
+
         // Prevent duplicate visit date for the same infant
         String infantHospitalNumber = infantVisitationConsolidatedDto.getInfantVisitRequestDto().getInfantHospitalNumber();
         LocalDate visitDate = infantVisitationConsolidatedDto.getInfantVisitRequestDto().getVisitDate();
+        log.info("Infant Hospital Number: {}, Visit Date: {}", infantHospitalNumber, visitDate);
+
         if (infantHospitalNumber != null && visitDate != null
                 && this.infantVisitRepository.existsByInfantHospitalNumberAndVisitDate(infantHospitalNumber, visitDate)) {
+            log.error("VALIDATION ERROR: Duplicate visit date for infant {} on {}", infantHospitalNumber, visitDate);
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "An infant visit already exists for this infant on " + visitDate + ". Please select a different date.");
         }
 
         // Look up the Infant record once, shared by the checks below.
+        log.info("Looking up infant record for hospital number: {}", infantHospitalNumber);
         Optional<Infant> infantForChecks = infantHospitalNumber != null
                 ? this.infantRepository.getInfantByInfantHospitalNumber(infantHospitalNumber)
                 : Optional.empty();
+        log.info("Infant record found: {}", infantForChecks.isPresent());
 
         // An infant with a birth outcome of "Dead" should no longer accept new follow-up visits
         if (infantForChecks.isPresent() && "Dead".equals(infantForChecks.get().getBirthOutcome())) {
+            log.error("VALIDATION ERROR: Infant is marked as deceased");
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "Cannot record a follow-up visit for an infant marked as deceased.");
         }
@@ -236,12 +247,17 @@ public class InfantVisitService
         // the blank-mother_patient_uuid guard below doesn't apply to them.
         boolean isHeiNoMaternalRecord = infantForChecks.isPresent()
                 && InfantService.HEI_NO_MATERNAL_RECORD.equals(infantForChecks.get().getEntryCategory());
+        log.info("Is HEI with no maternal record: {}", isHeiNoMaternalRecord);
 
         Optional<User> currentUser = this.userService.getUserWithRoles();
         User user = currentUser.get();
         Long facilityId = user.getCurrentOrganisationUnitId();
         String motherPatientUuid = infantVisitationConsolidatedDto.getInfantVisitRequestDto().getPatientUuid();
+        log.info("Mother Patient UUID: {}", motherPatientUuid);
+        log.info("Facility ID: {}", facilityId);
+
         if (!isHeiNoMaternalRecord && (motherPatientUuid == null || motherPatientUuid.trim().isEmpty())) {
+            log.error("VALIDATION ERROR: Mother's patient reference is missing for non-HEI infant");
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "Mother's patient reference is missing — please reload the page and try again.");
         }
@@ -324,35 +340,48 @@ public class InfantVisitService
         }
 
         // Single save — all data in one row
-        InfantVisit saved = this.infantVisitRepository.save(infantVisit);
+        log.info("Attempting to save InfantVisit entity...");
+        log.info("InfantVisit entity details: visitDate={}, infantHospitalNumber={}, uuid={}",
+            infantVisit.getVisitDate(), infantVisit.getInfantHospitalNumber(), infantVisit.getUuid());
 
-        // Touch the infant's lastModified + save syphilis prophylaxis
         try {
-            Optional<Infant> infants = infantRepository.getInfantByInfantHospitalNumber(infantHospitalNumber);
-            if (infants.isPresent()) {
-                Infant infant = infants.get();
-                infant.setLastModifiedDate(java.time.LocalDateTime.now());
-                infant.setLastModifiedBy(user.getUserName());
-                if (infantVisitationConsolidatedDto.getSyphilisProphylaxisDto() != null) {
-                    infant.setSyphilisProphylaxis(infantVisitationConsolidatedDto.getSyphilisProphylaxisDto());
+            InfantVisit saved = this.infantVisitRepository.save(infantVisit);
+            log.info("InfantVisit saved successfully with UUID: {}", saved.getUuid());
+
+            // Touch the infant's lastModified + save syphilis prophylaxis
+            try {
+                Optional<Infant> infants = infantRepository.getInfantByInfantHospitalNumber(infantHospitalNumber);
+                if (infants.isPresent()) {
+                    Infant infant = infants.get();
+                    infant.setLastModifiedDate(java.time.LocalDateTime.now());
+                    infant.setLastModifiedBy(user.getUserName());
+                    if (infantVisitationConsolidatedDto.getSyphilisProphylaxisDto() != null) {
+                        infant.setSyphilisProphylaxis(infantVisitationConsolidatedDto.getSyphilisProphylaxisDto());
+                    }
+                    infantRepository.save(infant);
+                    log.info("Infant record updated successfully");
                 }
-                infantRepository.save(infant);
+            } catch (Exception e) {
+                log.warn("Could not update infant lastModifiedDate", e);
             }
+
+            InfantVisitRequestDto responseVisitDto = convertEntitytoRequestDto(saved);
+            responseVisitDto.setPatientUuid(motherPatientUuid);
+
+            log.info("=== saveConsolidation completed successfully ===");
+            return InfantVisitationConsolidatedDto.builder()
+                    .infantVisitRequestDto(responseVisitDto)
+                    .infantMotherArtDto(saved.getMotherArtData())
+                    .infantArvDto(saved.getInfantArvData())
+                    .infantPCRTestDto(saved.getInfantPcrData())
+                    .infantRapidAntiBodyTestDto(saved.getRapidTestData())
+                    .infantVisitHbvVaccinationDto(saved.getHbvVaccinationData())
+                    .build();
         } catch (Exception e) {
-            log.warn("Could not update infant lastModifiedDate", e);
+            log.error("ERROR saving InfantVisit: {}", e.getMessage(), e);
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                "Failed to save infant visit: " + e.getMessage(), e);
         }
-
-        InfantVisitRequestDto responseVisitDto = convertEntitytoRequestDto(saved);
-        responseVisitDto.setPatientUuid(motherPatientUuid);
-
-        return InfantVisitationConsolidatedDto.builder()
-                .infantVisitRequestDto(responseVisitDto)
-                .infantMotherArtDto(saved.getMotherArtData())
-                .infantArvDto(saved.getInfantArvData())
-                .infantPCRTestDto(saved.getInfantPcrData())
-                .infantRapidAntiBodyTestDto(saved.getRapidTestData())
-                .infantVisitHbvVaccinationDto(saved.getHbvVaccinationData())
-                .build();
     }
 
     public InfantVisitRequestDto convertEntitytoRequestDto(InfantVisitResponseDto infantVisitResponseDto, String patientUuid) {
@@ -379,9 +408,13 @@ public class InfantVisitService
         if (infants.isPresent()){
             // Source ancNo from ANC via motherPatientUuid (authoritative source)
             String ancNo = null;
-            Optional<ANC> ancOpt = ancRepository.findANCByPatientUuidAndArchived(infants.get().getMotherPatientUuid(),false);
-            if (ancOpt.isPresent()) {
-                ancNo = ancOpt.get().getAncNo();
+            String motherPatientUuid = infants.get().getMotherPatientUuid();
+            // Only query ANC if motherPatientUuid exists (HEI infants with no mother have null here)
+            if (motherPatientUuid != null && !motherPatientUuid.trim().isEmpty()) {
+                Optional<ANC> ancOpt = ancRepository.findANCByPatientUuidAndArchived(motherPatientUuid, false);
+                if (ancOpt.isPresent()) {
+                    ancNo = ancOpt.get().getAncNo();
+                }
             }
             filterResponseDto.setMotherArt(ancNo != null ? this.infantMotherArtDetailsCaptured(ancNo) : Boolean.FALSE);
         } else {

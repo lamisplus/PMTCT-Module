@@ -189,7 +189,7 @@ const ClinicVisit = (props) => {
   };
   //console.log(patientObj.pmtctEnrollmentRespondDto.pmtctEnrollmentDate)
   const [errors, setErrors] = useState({});
-  const [infantHospitalNumber, setInfantHospitalNumber] = useState();
+  const [infantHospitalNumber, setInfantHospitalNumber] = useState(infantHospitalNumberInit);
   let temp = { ...errors };
   const classes = useStyles();
   const [saving, setSaving] = useState(false);
@@ -239,6 +239,8 @@ const ClinicVisit = (props) => {
       uuid: "",
       uniqueUuid: "",
       dateOfCtx: "",
+      pmtctCycleUuid: isHeiFlow ? null : props?.latestPmtctCycle?.uuid,
+      motherPatientUuid: motherOrNullUuid,
     },
     // infantMotherArtDto: "",
     infantPCRTestDto: {
@@ -254,6 +256,8 @@ const ClinicVisit = (props) => {
       id: "",
       uuid: "",
       uniqueUuid: "",
+      pmtctCycleUuid: isHeiFlow ? null : props?.latestPmtctCycle?.uuid,
+      motherPatientUuid: motherOrNullUuid,
     },
   });
   const [rapidResultMessage, setRapidResultMessage] = useState("Kindly fill ART form");
@@ -277,7 +281,7 @@ const ClinicVisit = (props) => {
 
   const [infantVisitRequestDto, setInfantVisitRequestDto] = useState({
     // ageAtCtx: "",
-    patientUuid: motherOrNullUuid || "",
+    patientUuid: motherOrNullUuid,
     ancNumber: props.patientObj.ancNo,
     bodyWeight: "",
     breastFeeding: "",
@@ -293,7 +297,7 @@ const ClinicVisit = (props) => {
     uuid: "",
     uniqueUuid: "",
     ctxStatus:  "" ,
-    pmtctCycleUuid: props?.latestPmtctCycle?.uuid,
+    pmtctCycleUuid: isHeiFlow ? null : props?.latestPmtctCycle?.uuid,
   });
   const [infantArvDto, setInfantArvDto] = useState({
     ageAtCtx: "" ,
@@ -309,7 +313,7 @@ const ClinicVisit = (props) => {
     uuid: "",
     uniqueUuid: "",
     dateOfCtx: "",
-    pmtctCycleUuid: props?.latestPmtctCycle?.uuid,
+    pmtctCycleUuid: isHeiFlow ? null : props?.latestPmtctCycle?.uuid,
     motherPatientUuid: motherOrNullUuid,
   });
   const [infantMotherArtDto, setInfantMotherArtDto] = useState({
@@ -327,7 +331,7 @@ const ClinicVisit = (props) => {
     id: "",
     uuid: "",
     uniqueUuid: "",
-    pmtctCycleUuid: props?.latestPmtctCycle?.uuid,
+    pmtctCycleUuid: isHeiFlow ? null : props?.latestPmtctCycle?.uuid,
     motherPatientUuid: motherOrNullUuid,
   });
 
@@ -344,7 +348,7 @@ const ClinicVisit = (props) => {
     id: "",
     uuid: "",
     uniqueUuid: "",
-    pmtctCycleUuid: props?.latestPmtctCycle?.uuid,
+    pmtctCycleUuid: isHeiFlow ? null : props?.latestPmtctCycle?.uuid,
     motherPatientUuid: motherOrNullUuid,
   });
 
@@ -357,7 +361,7 @@ const ClinicVisit = (props) => {
     ancNumber: props.patientObj.ancNo,
     uniqueUuid: "",
     uuid: "",
-    pmtctCycleUuid: props?.latestPmtctCycle?.uuid,
+    pmtctCycleUuid: isHeiFlow ? null : props?.latestPmtctCycle?.uuid,
     motherPatientUuid: motherOrNullUuid,
   });
 
@@ -440,7 +444,6 @@ const ClinicVisit = (props) => {
    
    // BATCH API
   const GET_CODESETS = () => {
- 
     GET_CODESETS_IN_BATCH("SEX", "TIME_ART_INITIATION_PMTCT", "CHILD_FOLLOW_UP_VISIT_STATUS", "TIMING_MOTHERS_ART_INITIATION", "AGE_CTX_INITIATION",  "TYPE_PROPHYLAXIS", "INFANT_PCR_RESULT", "INFANT_OUTCOME_AT_18_MONTHS", "PLACE_OF_DELIVERY", "INFANT_TESTING_PCR", "TIMING_PROPHYLAXIS_WITHIN_72HRS").then((response)=>{
         setGenders(response.data.SEX);
         setTimingOfArtInitiation(response.data.TIME_ART_INITIATION_PMTCT);
@@ -459,7 +462,7 @@ const ClinicVisit = (props) => {
 
 
     })
-   
+
    };
   // caluculate the PCR
   const calculateAgeInWeek = (dateOfBirth) => {
@@ -910,6 +913,10 @@ const ClinicVisit = (props) => {
   //This is to get infant hospital numbet when viewing or updating infant
   const GetInfantDetail2 = (obj) => {
     setInfantHospitalNumber(obj.infantHospitalNumber);
+
+    // Fetch latest PCR to populate the dropdown with the next appropriate test type
+    getLatestPCR(obj.infantHospitalNumber);
+
     const InfantVisit = () => {
       //setLoading(true)
       axios
@@ -963,7 +970,6 @@ const ClinicVisit = (props) => {
                 return response.data
               }).catch((e)=>{
 
-                  console.log(e)
               })
   }
 
@@ -1006,7 +1012,6 @@ const ClinicVisit = (props) => {
             }
           }
         } else {
-          // No PCR documented yet, show 1st PCR
           filteredPCRList = newPCRList.filter(each => each.code === pcrOrder[0]);
         }
 
@@ -1025,7 +1030,6 @@ const ClinicVisit = (props) => {
     };
 
     const getLatestPCR=(infantHospitalNo)=>{
-
               // Fetch only the latest PCR test for this infant
               axios
               .get(`${baseUrl}pmtct/anc/get-latest-pcr?infantHospitalNumber=${infantHospitalNo}&pmtctCycleUuid=${props?.latestPmtctCycle?.uuid}`, {
@@ -1037,7 +1041,6 @@ const ClinicVisit = (props) => {
             filterAndSetPcrType(latestPCRData);
               })
               .catch((error) => {
-              console.log(error)
               });
     }
 
@@ -1057,8 +1060,6 @@ const ClinicVisit = (props) => {
             }
           })
           .catch((error) => {
-          console.log(error)
-
           });
         }
 
@@ -1433,7 +1434,6 @@ const ClinicVisit = (props) => {
       toast.error("Mother's patient reference is missing. Please reload the page and try again.");
       return;
     }
-    console.log("validate()", validate(), errors);
     if (validate()) {
       setSaving(true);
       objValues.infantMotherArtDto = infantMotherArtDto;
@@ -1476,6 +1476,24 @@ const ClinicVisit = (props) => {
         objValues.syphilisProphylaxisDto = syphilisData;
       }
 
+      // Convert empty string dates to null for backend (Jackson cannot parse empty string as LocalDate)
+      // Helper function to clean date fields
+      const cleanDateFields = (obj) => {
+        if (!obj) return; // Skip if object is null or undefined
+        Object.keys(obj).forEach(key => {
+          if (obj[key] === "") {
+            obj[key] = null;
+          }
+        });
+      };
+
+      cleanDateFields(objValues.infantVisitRequestDto);
+      cleanDateFields(objValues.infantArvDto);
+      cleanDateFields(objValues.infantPCRTestDto);
+      cleanDateFields(objValues.infantMotherArtDto);
+      cleanDateFields(objValues.infantRapidAntiBodyTestDto);
+      cleanDateFields(objValues.infantVisitHbvVaccinationDto);
+
       if (props.activeContent && props.activeContent.actionType  === "update") {
         //Perform operation for updation action
         //`${baseUrl}pmtct/anc/update-infant-visit/${props.activeContent.id}`,
@@ -1498,7 +1516,6 @@ const ClinicVisit = (props) => {
           .catch((error) => {
             setSaving(false);
 
-            console.log('Something went wrong',error )
             if (error.response && error.response.data) {
               let errorMessage =
                 error.response.data.apierror &&
@@ -1534,8 +1551,7 @@ const ClinicVisit = (props) => {
           })
           .catch((error) => {
             setSaving(false);
-             console.log('Something went wrong',error )
-
+ 
             if (error.response && error.response.data) {
               let errorMessage =
                 error.response.data.apierror &&

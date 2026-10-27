@@ -153,6 +153,7 @@ const InfantOnlyDashboard = () => {
       route: "infant-visit",
       actionType: "create",
       activeTab: "child",
+      obj: infantRecord,  // Pass infant object so getLatestPCR can be called
     });
   };
 

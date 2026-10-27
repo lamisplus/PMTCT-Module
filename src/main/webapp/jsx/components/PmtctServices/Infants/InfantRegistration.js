@@ -120,6 +120,7 @@ const sectionIconStyle = {
 
 const LabourinfantInfo = (props) => {
   const patientObj = props.patientObj;
+  // console.log(patientObj)
   // HIV-Exposed Infant, no maternal record: patientObj here is the CHILD's own existing
   // patient record (found via the HEI grid), not a mother's — there is no mother to link,
   // so every motherPatientUuid derivation below must be forced to null instead of reading
@@ -168,7 +169,7 @@ const LabourinfantInfo = (props) => {
     entryPoint: "",
     entryPointOther: "",
     uuid: patientObj.ancUuid,
-    dateOfDelivery: "",
+    dateOfDelivery: isHeiFlow ? (patientObj?.dateOfBirth || "") : "",
     ctxStatus: "",
     // HEI (no maternal record) flow: patientObj is the infant's own already-registered patient
     // record, so the hospital number is already known - pre-fill it directly here rather than
@@ -571,6 +572,10 @@ const LabourinfantInfo = (props) => {
       // Load age-specific options using the reusable function
       loadAgeAtTestOptions(infantInfo.dateOfDelivery);
     }
+    // HEI flow: load age-at-test options based on the child's dateOfBirth
+    if (isHeiFlow && patientObj?.dateOfBirth) {
+      loadAgeAtTestOptions(patientObj.dateOfBirth);
+    }
     if (props.activeContent && props.activeContent.id) {
       if (props.activeContent.obj && props.activeContent.obj.firstName) {
         // Data already available from caller (e.g. Infant Index table)
@@ -751,11 +756,14 @@ const LabourinfantInfo = (props) => {
     if (validate()) {
       setSaving(true);
 
+      // Create a proper copy of infantInfo to send to API BEFORE mutating
+      const infantInfoToSend = { ...infantInfo };
+
       if(infantPCRTestDto.testType &&  infantPCRTestDto.dateSampleCollected && infantPCRTestDto.dateSampleSent ){
         const pcrToSend = { ...infantPCRTestDto };
         if (!pcrToSend.dateResultReceivedAtFacility) pcrToSend.dateResultReceivedAtFacility = null;
         if (!pcrToSend.dateResultReceivedByCaregiver) pcrToSend.dateResultReceivedByCaregiver = null;
-        infantInfo.infantPCRTestDto = pcrToSend;
+        infantInfoToSend.infantPCRTestDto = pcrToSend;
 
       } else if(infantPCRTestDto.testType && (!infantPCRTestDto.dateSampleCollected || !infantPCRTestDto.dateSampleSent)){
         toast.warning("PCR test data incomplete - Sample Collected Date and Sample Sent Date are required. PCR record will not be saved.", {
@@ -765,20 +773,17 @@ const LabourinfantInfo = (props) => {
         return;
       }
 
-
-
       if(infantArvDto.infantArvType){
-         infantInfo.infantArvDto = infantArvDto;
-
+         infantInfoToSend.infantArvDto = infantArvDto;
       }
 
       // Wire new fields into payload
-      infantInfo.syphilisProphylaxis = syphilisData;
-      infantInfo.hbvVaccinations = hbvVaccinations;
+      infantInfoToSend.syphilisProphylaxis = syphilisData;
+      infantInfoToSend.hbvVaccinations = hbvVaccinations;
 
       if (isHeiFlow) {
-        infantInfo.entryCategory = "HEI_NO_MATERNAL_RECORD";
-        infantInfo.infantPatientUuid = props.patientObj.patient_uuid
+        infantInfoToSend.entryCategory = "HEI_NO_MATERNAL_RECORD";
+        infantInfoToSend.infantPatientUuid = props.patientObj.patient_uuid
           || props.patientObj.patientUuid
           || props.patientObj.uuid;
       }
@@ -787,7 +792,7 @@ const LabourinfantInfo = (props) => {
         axios
           .put(
             `${baseUrl}pmtct/anc/update-infant/${props.activeContent.id}`,
-            infantInfo,
+            infantInfoToSend,
             { headers: { Authorization: `Bearer ${token}` } }
           )
           .then((response) => {
@@ -816,7 +821,7 @@ const LabourinfantInfo = (props) => {
           });
       } else {
         axios
-          .post(`${baseUrl}pmtct/anc/add-infants`, infantInfo, {
+          .post(`${baseUrl}pmtct/anc/add-infants`, infantInfoToSend, {
             headers: { Authorization: `Bearer ${token}` },
           })
           .then((response) => {
@@ -1016,7 +1021,7 @@ const LabourinfantInfo = (props) => {
                                 ? infantInfo.dateOfDelivery
                                 : newDateOfDelivery
                             }
-                            disabled={disabledField}
+                            disabled={disabledField || isHeiFlow}
                           />
                         </InputGroup>
                         {errors.dateOfDelivery !== "" ? (
@@ -1038,7 +1043,7 @@ const LabourinfantInfo = (props) => {
                             id="firstName"
                             onChange={handleInputChangeinfantInfoDto}
                             value={infantInfo.firstName}
-                            disabled={disabledField}
+                            disabled={disabledField || isHeiFlow}
                           />
                         </InputGroup>
                       </FormGroup>
@@ -1054,7 +1059,7 @@ const LabourinfantInfo = (props) => {
                             id="surname"
                             onChange={handleInputChangeinfantInfoDto}
                             value={infantInfo.surname}
-                            disabled={disabledField}
+                            disabled={disabledField || isHeiFlow}
                           ></Input>
                         </InputGroup>
 
@@ -1179,7 +1184,7 @@ const LabourinfantInfo = (props) => {
                             id="sex"
                             onChange={handleInputChangeinfantInfoDto}
                             value={infantInfo.sex}
-                            disabled={disabledField}
+                            disabled={disabledField || isHeiFlow}
                           >
                             <option value="">Select </option>
 
