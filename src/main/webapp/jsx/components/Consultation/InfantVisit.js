@@ -25,7 +25,15 @@ import { toast } from "react-toastify";
 import Box from '@mui/material/Box';
 import Modal from '@mui/material/Modal';
 import Button from '@mui/material/Button';
-import { GET_CODESETS_IN_BATCH } from "../../../utils";
+import {
+  GET_CODESETS_IN_BATCH,
+  calculateInfantAgeInWeeks,
+  calculateInfantAgeInMonths,
+  filterPCRByAge,
+  filterRapidTestByAge,
+  validatePCRSelection,
+  validateRapidTestEligibility
+} from "../../../utils";
 
 // Current age from date of birth, for the Infant Information profile card. Days once under a
 // month old (birth-to-6-weeks visits are the most time-sensitive in PMTCT), months/years after.
@@ -278,6 +286,12 @@ const ClinicVisit = (props) => {
  const [duePCR, setDuePCR] = useState('');
 
   const [PCRValidity, setPCRValidilty] = useState({nextPCR: "", childAge: ""});
+
+  // Age-based filtering and validation state
+  const [infantAgeInWeeks, setInfantAgeInWeeks] = useState(0);
+  const [infantAgeInMonths, setInfantAgeInMonths] = useState(0);
+  const [pcrVerificationWarning, setPcrVerificationWarning] = useState(null);
+  const [rapidTestEligibility, setRapidTestEligibility] = useState({ isEligible: true, message: "" });
 
   const [infantVisitRequestDto, setInfantVisitRequestDto] = useState({
     // ageAtCtx: "",
@@ -855,6 +869,29 @@ const ClinicVisit = (props) => {
       .catch(() => {});
   }, [props.patientObj.id]);
 
+  // Calculate infant age when infant is selected or visit date changes
+  useEffect(() => {
+    if (choosenInfant.dateOfDelivery && infantVisitRequestDto.visitDate) {
+      const ageWeeks = calculateInfantAgeInWeeks(choosenInfant.dateOfDelivery, infantVisitRequestDto.visitDate);
+      const ageMonths = calculateInfantAgeInMonths(choosenInfant.dateOfDelivery, infantVisitRequestDto.visitDate);
+
+      setInfantAgeInWeeks(ageWeeks);
+      setInfantAgeInMonths(ageMonths);
+
+      // Check Rapid test eligibility based on age
+      const eligibility = validateRapidTestEligibility(ageMonths);
+      setRapidTestEligibility(eligibility);
+
+      // Filter Rapid test options based on age
+      const rapidOptions = filterRapidTestByAge(ageMonths, latestRapidTest);
+      if (rapidOptions.length > 0) {
+        setInfantRapidTestList(rapidOptions.map(opt => opt.value));
+      } else {
+        setInfantRapidTestList([]);
+      }
+    }
+  }, [choosenInfant.dateOfDelivery, infantVisitRequestDto.visitDate, latestRapidTest]);
+
   //GEt visit information
   const GetVisit = (id) => {
     axios
@@ -989,30 +1026,42 @@ const ClinicVisit = (props) => {
           setShowInfantVist(true)
         }
 
-        // Determine the next PCR type based on the order sequence
-        let pcrOrder = [
-          "INFANT_TESTING_PCR_1ST_PCR_4-6_WEEKS_OF_AGE_OR_1ST_CONTACT",
-          "INFANT_TESTING_PCR_2ND_PCR_12_WEEKS_AFTER_CESSATION_OF_BREASTFEEDING_OR_AS_INDICATED",
-          "INFANT_TESTING_PCR_CONFIRMATORY_PCR___IF_PREVIOUS_TEST_POSITIVE",
-          "INFANT_TESTING_PCR_4TH_PCR_(12_WEEKS_AFTER_CESSATION_OF_BREASTFEEDING_OR_AS_INDICATED)"
-        ];
-
+        // Use age-based filtering if age has been calculated
         let filteredPCRList = [];
 
-        if (latestPCRData && latestPCRData.testType) {
-          // If latest PCR is positive, next should be Confirmatory
-          if (latestPCRData.results?.includes("POSITIVE")) {
-            filteredPCRList = newPCRList.filter(each => each.code === "INFANT_TESTING_PCR_CONFIRMATORY_PCR");
-          } else {
-            // Find the next PCR in sequence after the latest
-            let currentIndex = pcrOrder.indexOf(latestPCRData.testType);
-            if (currentIndex !== -1 && currentIndex + 1 < pcrOrder.length) {
-              let nextType = pcrOrder[currentIndex + 1];
-              filteredPCRList = newPCRList.filter(each => each.code === nextType);
-            }
-          }
+        if (infantAgeInWeeks > 0 || infantAgeInMonths > 0) {
+          // NEW: Age-based filtering with Rapid test integration
+          filteredPCRList = filterPCRByAge(
+            newPCRList,
+            infantAgeInWeeks,
+            infantAgeInMonths,
+            latestPCRData,
+            latestRapidTest
+          );
         } else {
-          filteredPCRList = newPCRList.filter(each => each.code === pcrOrder[0]);
+          // Fallback: If age not calculated yet, use old sequential logic
+          let pcrOrder = [
+            "INFANT_TESTING_PCR_1ST_PCR_4-6_WEEKS_OF_AGE_OR_1ST_CONTACT",
+            "INFANT_TESTING_PCR_2ND_PCR_12_WEEKS_AFTER_CESSATION_OF_BREASTFEEDING_OR_AS_INDICATED",
+            "INFANT_TESTING_PCR_CONFIRMATORY_PCR___IF_PREVIOUS_TEST_POSITIVE",
+            "INFANT_TESTING_PCR_4TH_PCR_(12_WEEKS_AFTER_CESSATION_OF_BREASTFEEDING_OR_AS_INDICATED)"
+          ];
+
+          if (latestPCRData && latestPCRData.testType) {
+            // If latest PCR is positive, next should be Confirmatory
+            if (latestPCRData.results?.includes("POSITIVE")) {
+              filteredPCRList = newPCRList.filter(each => each.code === "INFANT_TESTING_PCR_CONFIRMATORY_PCR");
+            } else {
+              // Find the next PCR in sequence after the latest
+              let currentIndex = pcrOrder.indexOf(latestPCRData.testType);
+              if (currentIndex !== -1 && currentIndex + 1 < pcrOrder.length) {
+                let nextType = pcrOrder[currentIndex + 1];
+                filteredPCRList = newPCRList.filter(each => each.code === nextType);
+              }
+            }
+          } else {
+            filteredPCRList = newPCRList.filter(each => each.code === pcrOrder[0]);
+          }
         }
 
         // On update/view, keep the current visit's PCR type in the dropdown
@@ -1324,6 +1373,9 @@ const ClinicVisit = (props) => {
     setErrors({ ...temp, [e.target.name]: "" });
 
     if(e.target.name ===  "testType" &&  e.target.value){
+      // Validate PCR selection against infant's age
+      const warning = validatePCRSelection(e.target.value, infantAgeInWeeks, infantAgeInMonths);
+      setPcrVerificationWarning(warning);
 
       validateChildPCRAge(e.target.value)
     }
@@ -2941,6 +2993,19 @@ const ClinicVisit = (props) => {
                   ) : (
                     ""
                   )}
+                  {pcrVerificationWarning && (
+                    <div style={{
+                      marginTop: "8px",
+                      padding: "10px 12px",
+                      backgroundColor: "#fff3cd",
+                      border: "1px solid #ffc107",
+                      borderRadius: "4px",
+                      fontSize: "13px",
+                      color: "#856404"
+                    }}>
+                      <strong>⚠️ Age Verification:</strong> {pcrVerificationWarning}
+                    </div>
+                  )}
                 </FormGroup>
               </div>
 
@@ -3164,6 +3229,32 @@ const ClinicVisit = (props) => {
                         <span className={classes.error}>{errors.testType}</span>
                       ) : (
                         ""
+                      )}
+                      {!rapidTestEligibility.isEligible && (
+                        <div style={{
+                          marginTop: "8px",
+                          padding: "10px 12px",
+                          backgroundColor: "#f8d7da",
+                          border: "1px solid #f5c6cb",
+                          borderRadius: "4px",
+                          fontSize: "13px",
+                          color: "#721c24"
+                        }}>
+                          <strong>ℹ️ Not Eligible:</strong> {rapidTestEligibility.message}
+                        </div>
+                      )}
+                      {rapidTestEligibility.isEligible && infantAgeInMonths > 0 && (
+                        <div style={{
+                          marginTop: "8px",
+                          padding: "8px 10px",
+                          backgroundColor: "#d4edda",
+                          border: "1px solid #c3e6cb",
+                          borderRadius: "4px",
+                          fontSize: "12px",
+                          color: "#155724"
+                        }}>
+                          ✓ {rapidTestEligibility.message}
+                        </div>
                       )}
                     </FormGroup>
                   </div>
