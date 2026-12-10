@@ -622,7 +622,7 @@ const ClinicVisit = (props) => {
         handleOpen()
       }
     }
-    else if(inputedPCR ===   "INFANT_TESTING_PCR_CONFIRMATORY_PCR___IF_PREVIOUS_TEST_POSITIVE"){
+    else if(inputedPCR ===   "INFANT_TESTING_PCR_3RD_PCR_(DNA_PCR_@_9MONTHS_MONTHS_OF_AGE)"){
       if(vistDate.diff(deliveryDate, 'months') > 9){
         setPcrMessage("Child’s age exceeds recommended range for 3rd PCR. Confirm documentation?")
         handleOpen()
@@ -658,7 +658,7 @@ const ClinicVisit = (props) => {
       setRapidResultMessage("Rapid Antibody Test is Positive. Kindly complete a 3rd PCR (DNA PCR @ 9 months).")
       // Re-activate 3rd PCR in dropdown
       const newPCRList = pcrTypeFullRef.current || [];
-      const thirdPCR = newPCRList.filter(each => each.code === "INFANT_TESTING_PCR_CONFIRMATORY_PCR___IF_PREVIOUS_TEST_POSITIVE");
+      const thirdPCR = newPCRList.filter(each => each.code === "INFANT_TESTING_PCR_3RD_PCR_(DNA_PCR_@_9MONTHS_MONTHS_OF_AGE)");
       if (thirdPCR.length > 0) {
         setPcrType(thirdPCR);
       }
@@ -1043,7 +1043,7 @@ const ClinicVisit = (props) => {
           let pcrOrder = [
             "INFANT_TESTING_PCR_1ST_PCR_4-6_WEEKS_OF_AGE_OR_1ST_CONTACT",
             "INFANT_TESTING_PCR_2ND_PCR_12_WEEKS_AFTER_CESSATION_OF_BREASTFEEDING_OR_AS_INDICATED",
-            "INFANT_TESTING_PCR_CONFIRMATORY_PCR___IF_PREVIOUS_TEST_POSITIVE",
+            "INFANT_TESTING_PCR_3RD_PCR_(DNA_PCR_@_9MONTHS_MONTHS_OF_AGE)",
             "INFANT_TESTING_PCR_4TH_PCR_(12_WEEKS_AFTER_CESSATION_OF_BREASTFEEDING_OR_AS_INDICATED)"
           ];
 
@@ -1356,7 +1356,7 @@ const ClinicVisit = (props) => {
     if (e.target.name === "result" && e.target.value === "INFANT_PCR_RESULT_POSITIVE") {
       setRapidResultMessage("Rapid Antibody Test is Positive. Kindly complete a 3rd PCR (DNA PCR @ 9 months).");
       const newPCRList = pcrTypeFullRef.current || [];
-      const thirdPCR = newPCRList.filter(each => each.code === "INFANT_TESTING_PCR_CONFIRMATORY_PCR___IF_PREVIOUS_TEST_POSITIVE");
+      const thirdPCR = newPCRList.filter(each => each.code === "INFANT_TESTING_PCR_3RD_PCR_(DNA_PCR_@_9MONTHS_MONTHS_OF_AGE)");
       if (thirdPCR.length > 0) {
         setPcrType(thirdPCR);
       }

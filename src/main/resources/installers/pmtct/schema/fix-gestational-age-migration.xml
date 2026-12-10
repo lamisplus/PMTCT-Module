@@ -144,4 +144,29 @@
         ]]></sql>
     </changeSet>
 
+
+    <!-- Update infant PCR test type from old enum to new enum -->
+    <changeSet author="gboyeguntaiwo"
+               id="2026-12-08-update-infant-pcr-test-type">
+
+        <preConditions onFail="MARK_RAN">
+            <tableExists tableName="pmtct_infant_visit"/>
+            <columnExists tableName="pmtct_infant_visit"
+                          columnName="infant_pcr_data"/>
+        </preConditions>
+
+        <sql><![CDATA[
+            UPDATE pmtct_infant_visit
+            SET infant_pcr_data = jsonb_set(
+                    infant_pcr_data,
+                    '{testType}',
+                    to_jsonb('INFANT_TESTING_PCR_3RD_PCR_(DNA_PCR_@_9MONTHS_MONTHS_OF_AGE)'::text)
+                                  )
+            WHERE infant_pcr_data ->> 'testType' =
+                'INFANT_TESTING_PCR_CONFIRMATORY_PCR___IF_PREVIOUS_TEST_POSITIVE';
+            ]]></sql>
+
+    </changeSet>
+
+
 </databaseChangeLog>

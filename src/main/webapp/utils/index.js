@@ -195,7 +195,7 @@ export const filterPCRByAge = (pcrList, ageInWeeks, ageInMonths, latestPCR, late
   }
 
   // 3rd PCR: ≥9 months - <18 months
-  const thirdPCR = pcrList.find(p => p.code === "INFANT_TESTING_PCR_CONFIRMATORY_PCR___IF_PREVIOUS_TEST_POSITIVE");
+  const thirdPCR = pcrList.find(p => p.code === "INFANT_TESTING_PCR_3RD_PCR_(DNA_PCR_@_9MONTHS_MONTHS_OF_AGE)");
   if (thirdPCR && ageInMonths >= 9 && ageInMonths < 18) {
     filtered.push(thirdPCR);
   }
@@ -284,7 +284,7 @@ export const validatePCRSelection = (selectedPCRCode, ageInWeeks, ageInMonths) =
   }
 
   // 3rd PCR: Recommended ≥9 months - <18 months
-  if (selectedPCRCode === "INFANT_TESTING_PCR_CONFIRMATORY_PCR___IF_PREVIOUS_TEST_POSITIVE") {
+  if (selectedPCRCode === "INFANT_TESTING_PCR_3RD_PCR_(DNA_PCR_@_9MONTHS_MONTHS_OF_AGE)") {
     if (ageInMonths < 9) {
       warning = `Child's age (${ageInMonths.toFixed(1)} months) is below recommended range for 3rd PCR (9-18 months). Confirm documentation?`;
     } else if (ageInMonths >= 18) {

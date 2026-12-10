@@ -9,7 +9,7 @@ import org.springframework.core.annotation.Order;
 @Installer(name = "fix-gestational-age-migration",
         description = "Fix incorrect Gestational Age values in pmtct_enrollment and pmtct_mother_visitation - v2.0",
         runCondition = InstallerRunCondition.AlwaysRun,
-        version = 2)
+        version = 3)
 public class FixGestationalAgeInstaller extends AcrossLiquibaseInstaller {
 
     public FixGestationalAgeInstaller() {
